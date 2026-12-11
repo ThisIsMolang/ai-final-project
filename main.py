@@ -9,6 +9,7 @@
     13주차의 첫 번째 일입니다. 고치기 전에 「명세」부터 복원하세요.
 """
 import csv
+from decimal import Decimal, InvalidOperation
 
 import config
 
@@ -35,9 +36,15 @@ def 정제(행들, 설정):
             버림["수치가 비어 있음"] += 1
             continue
 
+        정규화값 = 원값.strip()
         try:
-            값 = int(원값)
-        except ValueError:
+            if 정규화값.endswith("분"):
+                값 = int(정규화값[:-1].strip())
+            elif 정규화값.endswith("시간"):
+                값 = int(Decimal(정규화값[:-2].strip()) * 60)
+            else:
+                값 = int(정규화값)
+        except (InvalidOperation, ValueError, OverflowError):
             버림["숫자가 아님"] += 1
             continue
 
