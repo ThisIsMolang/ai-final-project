@@ -9,6 +9,7 @@
     13주차의 첫 번째 일입니다. 고치기 전에 「명세」부터 복원하세요.
 """
 import csv
+from datetime import date
 from decimal import Decimal, InvalidOperation
 
 import config
@@ -73,6 +74,52 @@ def _분류별_집계(남김):
     return 집계
 
 
+def _기간별_합계(남김, 기준):
+    """정제된 기록을 ISO 주차 또는 월별 합계로 묶는다."""
+    합계 = {}
+    for 날짜, _, 값 in 남김:
+        날짜값 = date.fromisoformat(날짜)
+        if 기준 == "주별":
+            주차 = 날짜값.isocalendar()
+            기간 = f"{주차.year}-W{주차.week:02d}"
+        elif 기준 == "월별":
+            기간 = f"{날짜값.year}-{날짜값.month:02d}"
+        else:
+            raise ValueError("기준은 '주별' 또는 '월별'이어야 합니다.")
+
+        합계[기간] = 합계.get(기간, 0) + 값
+
+    return 합계
+
+
+def 결과_내보내기(남김, 설정, 경로="분석결과.csv"):
+    """분류·기간별 집계와 전체 평균을 CSV 파일로 저장한다."""
+    단위 = 설정["단위"]
+    집계 = _분류별_집계(남김)
+
+    with open(경로, "w", newline="", encoding="utf-8-sig") as f:
+        writer = csv.writer(f)
+        writer.writerow(["구분", "기간", "분류", "합계", "건수", "최댓값", "평균", "단위"])
+
+        for 분류 in sorted(집계, key=lambda k: -집계[k]["합계"]):
+            writer.writerow([
+                "분류별", "", 분류,
+                집계[분류]["합계"], 집계[분류]["건수"],
+                집계[분류]["최댓값"], "", 단위,
+            ])
+
+        for 기준 in ("주별", "월별"):
+            기간합계 = _기간별_합계(남김, 기준)
+            for 기간 in sorted(기간합계):
+                writer.writerow([기준, 기간, "", 기간합계[기간], "", "", "", 단위])
+
+        if 남김:
+            평균 = sum(값 for _, _, 값 in 남김) / len(남김)
+            writer.writerow(["전체 평균", "", "", "", "", "", "%.1f" % 평균, 단위])
+        else:
+            writer.writerow(["전체 평균", "", "", "", "", "", "", 단위])
+
+
 def 분석하고_출력하기(남김, 설정):
     """분류별 합계 · 건수 · 최댓값과 전체 평균을 화면에 찍는다."""
     단위 = 설정["단위"]
@@ -105,6 +152,17 @@ def 분석하고_출력하기(남김, 설정):
     else:
         print("전체 평균: 분석할 행이 없습니다")
 
+    for 기준 in ("주별", "월별"):
+        기간합계 = _기간별_합계(남김, 기준)
+        print()
+        print("[%s 합계]" % 기준)
+        if 기간합계:
+            for 기간 in sorted(기간합계):
+                print("  %-12s %10s %s" % (
+                    기간, format(기간합계[기간], ","), 단위))
+        else:
+            print("  분석할 행이 없습니다")
+
 
 def main():
     설정 = config.설정()
@@ -120,6 +178,9 @@ def main():
         " · ".join("%s %d" % (k, v) for k, v in 버림.items())))
 
     분석하고_출력하기(남김, 설정)
+    결과_경로 = "분석결과.csv"
+    결과_내보내기(남김, 설정, 결과_경로)
+    print("분석 결과를 %s에 저장했습니다." % 결과_경로)
 
 
 if __name__ == "__main__":
